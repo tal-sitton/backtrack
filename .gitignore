@@ -1,0 +1,3 @@
+.superpowers/
+# Personal location data: never commit a real Timeline export
+Timeline*.json
