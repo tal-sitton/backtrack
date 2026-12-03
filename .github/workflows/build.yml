@@ -1,0 +1,125 @@
+# Builds Backtrack installers for Windows, Debian/Ubuntu, Arch Linux and macOS and keeps them
+# as workflow artifacts (Actions run page → Artifacts). Unsigned builds.
+name: Build installers
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+            artifacts: |
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+          - name: debian
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb
+            artifacts: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+            artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+            artifacts: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - name: Fetch ExifTool sidecar
+        shell: bash
+        run: bash scripts/fetch-exiftool.sh ${{ matrix.target }}
+
+      - run: npm ci
+
+      - name: Tests
+        # The write tests drive the real Windows ExifTool build fetched above.
+        if: runner.os == 'Windows'
+        run: npm test
+
+      - name: Build
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtrack-${{ matrix.name }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+
+  arch:
+    name: arch
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Packages
+        run: pacman -Syu --noconfirm --needed git nodejs npm rustup webkit2gtk-4.1 libayatana-appindicator librsvg patchelf openssl perl curl unzip
+
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: rustup default stable
+
+      - name: Fetch ExifTool sidecar
+        run: bash scripts/fetch-exiftool.sh x86_64-unknown-linux-gnu
+
+      - run: npm ci
+
+      - name: Build
+        run: npx tauri build --bundles deb
+
+      - name: Package for pacman
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir -p /tmp/pkg
+          cp src-tauri/target/release/bundle/deb/*.deb /tmp/pkg/backtrack.deb
+          sed "s/@VERSION@/$VERSION/" packaging/arch/PKGBUILD > /tmp/pkg/PKGBUILD
+          useradd -m builder
+          chown -R builder /tmp/pkg
+          su builder -c "cd /tmp/pkg && makepkg -f --nodeps"
+          mkdir -p dist-arch
+          cp /tmp/pkg/*.pkg.tar.zst dist-arch/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtrack-arch
+          path: dist-arch/*.pkg.tar.zst
+          if-no-files-found: error
