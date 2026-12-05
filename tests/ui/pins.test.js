@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pinsToShow, pinSetKey, canDragPin } from '../../src/ui/pins.js';
+import { pinsToShow, canDragPin, shiftPositions } from '../../src/ui/pins.js';
 
 const A = { path: 'a', gps: { lat: 1, lon: 2 } };
 const B = { path: 'b', gps: null };
@@ -17,24 +17,38 @@ describe('pinsToShow', () => {
   });
 });
 
-describe('pinSetKey', () => {
-  it('is independent of order and ignores coordinates', () => {
-    expect(pinSetKey([C, A])).toBe(pinSetKey([A, C]));
-    expect(pinSetKey([A])).not.toBe(pinSetKey([A, C]));
-    expect(pinSetKey([{ ...A, gps: { lat: 9, lon: 9 } }])).toBe(pinSetKey([A]));
-  });
-});
-
 describe('canDragPin', () => {
   const ok = { selected: new Set(['a']), busy: false, tagging: false };
-  it('allows exactly one selected located photo while idle', () => {
+  it('allows one or more selected photos while idle when at least one is located', () => {
     expect(canDragPin([A, B], ok)).toBe(true);
+    expect(canDragPin([A, C], { ...ok, selected: new Set(['a', 'c']) })).toBe(true);
+    expect(canDragPin([A, B], { ...ok, selected: new Set(['a', 'b']) })).toBe(true);
   });
-  it('refuses with no/many selected, no gps, busy or tagging', () => {
+  it('refuses with nothing selected, no located photo, busy or tagging', () => {
     expect(canDragPin([A, C], { ...ok, selected: new Set() })).toBe(false);
-    expect(canDragPin([A, C], { ...ok, selected: new Set(['a', 'c']) })).toBe(false);
     expect(canDragPin([A, B], { ...ok, selected: new Set(['b']) })).toBe(false);
     expect(canDragPin([A], { ...ok, busy: true })).toBe(false);
     expect(canDragPin([A], { ...ok, tagging: true })).toBe(false);
+  });
+  it('refuses while a selected photo is still loading', () => {
+    expect(canDragPin([A, { ...C, loading: true }], { ...ok, selected: new Set(['a', 'c']) })).toBe(false);
+  });
+});
+
+describe('shiftPositions', () => {
+  it('moves every photo by the same offset', () => {
+    expect(shiftPositions([A, C], 1, -2)).toEqual([
+      { path: 'a', lat: 2, lon: 0 },
+      { path: 'c', lat: 4, lon: 2 },
+    ]);
+  });
+  it('skips photos without a location', () => {
+    expect(shiftPositions([A, B], 0, 0)).toEqual([{ path: 'a', lat: 1, lon: 2 }]);
+  });
+  it('clamps latitude and wraps longitude', () => {
+    const P = { path: 'p', gps: { lat: 89, lon: 179 } };
+    expect(shiftPositions([P], 5, 3)).toEqual([{ path: 'p', lat: 90, lon: -178 }]);
+    const Q = { path: 'q', gps: { lat: -89, lon: -179 } };
+    expect(shiftPositions([Q], -5, -3)).toEqual([{ path: 'q', lat: -90, lon: 178 }]);
   });
 });

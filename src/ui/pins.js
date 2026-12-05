@@ -4,12 +4,21 @@ export function pinsToShow(photos, selected) {
   return pool.filter(p => p.gps);
 }
 
-// Identifies the set of pins (not their positions), so the map refits only when it changes.
-export const pinSetKey = pins => pins.map(p => p.path).sort().join('\n');
-
-// A pin is draggable only for a single selected, located photo while nothing else is writing.
+// The selected pins are draggable while nothing else is writing, once every selected photo
+// has finished loading and at least one of them has a location.
 export function canDragPin(photos, { selected, busy, tagging }) {
-  if (busy || tagging || selected.size !== 1) return false;
-  const [path] = selected;
-  return photos.some(p => p.path === path && p.gps && !p.loading);
+  if (busy || tagging || !selected.size) return false;
+  const sel = photos.filter(p => selected.has(p.path));
+  return sel.every(p => !p.loading) && sel.some(p => p.gps);
+}
+
+// New positions for the located photos moved together by (dLat, dLon): latitude clamped to
+// the poles, longitude wrapped into [-180, 180).
+export function shiftPositions(photos, dLat, dLon) {
+  const wrap = lon => ((((lon + 180) % 360) + 360) % 360) - 180;
+  return photos.filter(p => p.gps).map(p => ({
+    path: p.path,
+    lat: Math.max(-90, Math.min(90, p.gps.lat + dLat)),
+    lon: wrap(p.gps.lon + dLon),
+  }));
 }

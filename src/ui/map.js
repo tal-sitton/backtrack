@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { pinsToShow, pinSetKey, canDragPin } from './pins.js';
+import { pinsToShow, canDragPin, shiftPositions } from './pins.js';
 import { locationSource, statusColor } from '../core/provenance.js';
 import { withWriteLock, runWrites } from './run-writes.js';
 import { mapZoomFromWheel, snapZoomTarget, PINCH_IDLE_MS } from './zoom-helpers.js';
@@ -115,10 +115,10 @@ export function mountMap(el, state) {
     else if (pins.length > 1) map.fitBounds(L.latLngBounds(pins.map(p => [p.gps.lat, p.gps.lon])), { maxZoom: 16, padding: [24, 24] });
   }
   let searchMarker = null;
-  let lastKey = null;
+  let fittedLoadId = null; // the folder load the view was last fitted to
   let last = {};
-  // Where a dropped pin is shown while its write runs ({ path, lat, lon }), so the rebuilds
-  // triggered by the write lock don't snap it back to the old photo.gps.
+  // Where dropped pins are shown while their write runs (path -> { lat, lon }), so the
+  // rebuilds triggered by the write lock don't snap them back to the old photo.gps.
   let pending = null;
 
   const baseName = p => p.split(/[\\/]/).pop();
@@ -129,22 +129,30 @@ export function mountMap(el, state) {
     state.set({ selected: new Set([path]), anchor: path, reveal: { path } });
   }
 
-  // Writes the dropped position through the shared write lock, so it is recorded for undo.
-  async function dropPin(photo, marker) {
+  // Moves every selected pin by the offset the dragged one moved, and writes the new positions
+  // through the shared write lock as one undo step.
+  async function dropPins(photo, marker, pins) {
     const folder = state.get().folder;
-    const { lat, lng } = marker.getLatLng().wrap();
-    const name = photo.name ?? baseName(photo.path);
-    pending = { path: photo.path, lat, lon: lng };
+    const to = marker.getLatLng();
+    const moved = shiftPositions(pins, to.lat - photo.gps.lat, to.lng - photo.gps.lon);
+    const byPath = new Map(pins.map(p => [p.path, p]));
+    const ops = moved.map(m => ({ photo: byPath.get(m.path), kind: 'write', lat: m.lat, lon: m.lon, source: 'manual' }));
+    const many = ops.length > 1;
+    pending = new Map(moved.map(m => [m.path, m]));
     try {
       await withWriteLock(state, async () => {
         try {
           await runWrites(state, {
-            ops: [{ photo, kind: 'write', lat, lon: lng, source: 'manual' }],
+            ops,
             folder,
-            progressLabel: () => 'Setting location…',
-            stoppedPrefix: 'Could not set location',
-            historyLabel: `Move ${name}`,
-            summarize: result => (result.failed.length ? `Could not set location: ${result.failed[0].error}` : 'Location set'),
+            progressLabel: (done, total) => (many ? `Setting locations… ${done} of ${total}` : 'Setting location…'),
+            stoppedPrefix: many ? 'Could not set all locations' : 'Could not set location',
+            historyLabel: many ? `Move ${ops.length} photos` : `Move ${photo.name ?? baseName(photo.path)}`,
+            summarize: result => {
+              if (!result.failed.length) return many ? `Moved ${result.done} photos` : 'Location set';
+              return many ? `Moved ${result.done} of ${ops.length} photos; ${result.failed.length} could not be written`
+                : `Could not set location: ${result.failed[0].error}`;
+            },
           });
         } finally {
           pending = null; // before the lock's release re-renders the pins
@@ -161,14 +169,24 @@ export function mountMap(el, state) {
   function render(s) {
     const pins = pinsToShow(s.photos, s.selected);
     const draggable = canDragPin(s.photos, s);
+    const markers = new Map();
     layer.clearLayers();
     for (const photo of pins) {
-      const pos = pending?.path === photo.path ? pending : photo.gps;
+      const pos = pending?.get(photo.path) ?? photo.gps;
       const ll = [pos.lat, pos.lon];
       let marker;
       if (draggable) {
         marker = L.marker(ll, { draggable: true, icon: dotIcon('pin-dot pin-drag', 20) });
-        marker.on('dragend', () => dropPin(photo, marker));
+        // The other selected pins follow the dragged one live.
+        marker.on('drag', () => {
+          const at = marker.getLatLng();
+          const dLat = at.lat - photo.gps.lat;
+          const dLon = at.lng - photo.gps.lon;
+          for (const other of pins) {
+            if (other !== photo) markers.get(other.path)?.setLatLng([other.gps.lat + dLat, other.gps.lon + dLon]);
+          }
+        });
+        marker.on('dragend', () => dropPins(photo, marker, pins));
       } else {
         const color = COLORS[statusColor(locationSource(photo, s.prov.get(photo)))];
         marker = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 });
@@ -176,19 +194,31 @@ export function mountMap(el, state) {
       marker.bindTooltip(textTooltip(photo.name ?? baseName(photo.path)));
       marker.on('click', () => selectOnly(photo.path));
       marker.addTo(layer);
+      markers.set(photo.path, marker);
     }
-    const key = pinSetKey(pins);
-    if (key !== lastKey) {
-      lastKey = key;
+    // Fit the view once per folder, when it has finished loading and has pins. After that the
+    // zoom stays the user's: selecting only pans if a selected pin is off screen.
+    if (s.loadId !== fittedLoadId && !s.progress && pins.length) {
+      fittedLoadId = s.loadId;
       fitPins(pins);
+    } else if (s.selected !== last.prevSelected && s.selected.size && pins.length) {
+      panToShow(pins);
     }
+    last.prevSelected = s.selected;
+  }
+
+  // Pans (never zooms) so the given pins are in view: centred on them when any is off screen.
+  function panToShow(pins) {
+    const inner = map.getBounds().pad(-0.05);
+    if (pins.every(p => inner.contains([p.gps.lat, p.gps.lon]))) return;
+    map.panTo(L.latLngBounds(pins.map(p => [p.gps.lat, p.gps.lon])).getCenter());
   }
 
   state.subscribe(s => {
     // Skip progress/message-only updates.
-    const keys = ['photos', 'selected', 'prov', 'busy', 'tagging'];
+    const keys = ['photos', 'selected', 'prov', 'busy', 'tagging', 'progress', 'loadId'];
     if (keys.every(k => last[k] === s[k])) return;
-    last = Object.fromEntries(keys.map(k => [k, s[k]]));
+    last = { ...Object.fromEntries(keys.map(k => [k, s[k]])), prevSelected: last.prevSelected };
     render(s);
   });
   render(state.get());
