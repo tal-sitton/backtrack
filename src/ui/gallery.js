@@ -1,6 +1,6 @@
 import { createVirtualGrid } from './virtual-grid.js';
 import { shortcutKey } from './shortcut-key.js';
-import { applyClick, selectAll } from './selection.js';
+import { applyClick, selectAll, arrowStep } from './selection.js';
 import { locationSource, statusColor } from '../core/provenance.js';
 import { loadFallbackThumb } from '../platform/photos.js';
 import { loadSettings, saveSettings } from '../platform/storage.js';
@@ -20,6 +20,7 @@ export function createGallery({ container, state }) {
   let queue = [];
   let running = 0;
   let gen = 0; // bumped when the photo list is replaced; stale decodes are discarded
+  let cursor = null; // the photo last clicked or moved to with the arrow keys
 
   function pump() {
     while (running < MAX_FALLBACK && queue.length) {
@@ -78,6 +79,7 @@ export function createGallery({ container, state }) {
       const r = applyClick(cur.selected, cur.photos.map(p => p.path), photo.path,
         { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, cur.anchor);
       state.set({ selected: r.selected, anchor: r.anchor });
+      cursor = photo.path;
       container.focus();
     });
     cell.addEventListener('dblclick', e => {
@@ -247,8 +249,31 @@ export function createGallery({ container, state }) {
       state.set({ selected: selectAll(s.photos.map(p => p.path)) });
     } else if (e.key === 'Escape' && s.selected.size) {
       state.set({ selected: new Set(), anchor: null });
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !document.activeElement?.closest?.('.leaflet-container')) {
+      moveWithKeys(e, s);
     }
   });
+
+  // ←/→/↑/↓ move the selection through the grid (Shift extends it); Enter opens the photo.
+  // Not while the map has focus: its arrow keys pan the map.
+  function moveWithKeys(e, s) {
+    const paths = s.photos.map(p => p.path);
+    const at = cursor && s.selected.has(cursor) ? cursor : s.selected.size ? (s.anchor ?? [...s.selected][0]) : null;
+    if (e.key === 'Enter') {
+      if (at && !s.photos[paths.indexOf(at)]?.loading) { e.preventDefault(); openPhotoViewer(state, at); }
+      return;
+    }
+    const from = at ? paths.indexOf(at) : -1;
+    const to = arrowStep(from, e.key, grid.metrics().columns, paths.length);
+    if (to === null) return;
+    e.preventDefault();
+    const path = paths[to];
+    const r = e.shiftKey && from >= 0
+      ? applyClick(s.selected, paths, path, { shift: true }, s.anchor ?? paths[from])
+      : { selected: new Set([path]), anchor: path };
+    cursor = path;
+    state.set({ selected: r.selected, anchor: r.anchor, reveal: { path } });
+  }
 
   return grid;
 }

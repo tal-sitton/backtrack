@@ -96,14 +96,21 @@ button:disabled { opacity: 0.5; cursor: default; }
 .load-progress-track { height: 3px; margin-top: 3px; background: rgba(128, 128, 128, 0.25); border-radius: 2px; overflow: hidden; }
 .load-progress-track > div { height: 100%; background: var(--accent); transition: width 0.1s linear; }
 
-/* Photo viewer (double-click a photo) */
-.photo-viewer { padding: 0; border: none; background: transparent; max-width: 96vw; max-height: 96vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.photo-viewer:not([open]) { display: none; }
-.photo-viewer::backdrop { background: rgba(0, 0, 0, 0.82); }
-.photo-viewer img { display: block; max-width: 92vw; max-height: calc(92vh - 52px); min-width: 200px; min-height: 150px; object-fit: contain; border-radius: 6px; background: #111; }
-.photo-viewer img.pv-loading { filter: blur(2px); }
-.pv-bar { display: flex; align-items: center; gap: 8px; color: #eee; }
-.pv-caption { min-width: 0; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-size: 13px; }
-.pv-bar button { background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; min-width: 34px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer; }
-.pv-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
-.pv-bar button:disabled { opacity: 0.35; cursor: default; }
+/* Photo viewer (double-click a photo). The image box has a fixed size and the picture is
+   scaled to fit it, so the thumbnail shown first is as large as the full photo that replaces it. */
+.photo-viewer { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: none; background: transparent; overflow: hidden; }
+.photo-viewer::backdrop { background: rgba(8, 10, 14, 0.9); }
+.photo-viewer img { position: absolute; left: 88px; right: 88px; top: 24px; bottom: 64px; width: calc(100% - 176px); height: calc(100% - 88px); object-fit: contain; }
+.photo-viewer img.pv-loading { filter: blur(3px); }
+.pv-btn { position: absolute; display: grid; place-items: center; padding: 0; width: 48px; height: 48px; border-radius: 50%; border: none; background: rgba(255, 255, 255, 0.1); color: #f2f2f2; cursor: pointer; transition: background 0.15s, transform 0.15s; }
+.pv-btn svg { width: 24px; height: 24px; }
+.pv-btn:hover { background: rgba(255, 255, 255, 0.22); }
+.pv-btn:active { transform: scale(0.94); }
+.pv-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.45); outline-offset: 2px; }
+.pv-btn[hidden] { display: none; }
+.pv-prev, .pv-next { top: calc(50% - 44px); }
+.pv-prev { left: 20px; }
+.pv-next { right: 20px; }
+.pv-close { top: 16px; right: 20px; width: 40px; height: 40px; }
+.pv-close svg { width: 20px; height: 20px; }
+.pv-caption { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100% - 200px); padding: 5px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #d8d8d8; font-size: 13px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }

@@ -3,6 +3,20 @@
 // close button or a click outside the photo closes it, leaving the last photo viewed selected.
 import { loadFullImage } from '../platform/photos.js';
 
+// Stroke icons (built with DOM, no markup strings): chevrons and a cross on a 24px grid.
+const ICONS = { prev: ['M15 5l-7 7 7 7'], next: ['M9 5l7 7-7 7'], close: ['M6 6l12 12', 'M18 6L6 18'] };
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  for (const d of ICONS[name]) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
 export const stepIndex = (index, delta, count) => Math.max(0, Math.min(count - 1, index + delta));
 
 export function openPhotoViewer(state, startPath) {
@@ -16,24 +30,22 @@ export function openPhotoViewer(state, startPath) {
   const img = document.createElement('img');
   img.alt = '';
   img.draggable = false;
-  const bar = document.createElement('div');
-  bar.className = 'pv-bar';
-  const button = (label, title, onClick) => {
+  const button = (name, title, onClick) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = label;
+    b.className = `pv-btn pv-${name}`;
     b.title = title;
     b.setAttribute('aria-label', title);
+    b.appendChild(icon(name));
     b.addEventListener('click', onClick);
     return b;
   };
-  const prev = button('‹', 'Previous photo (←)', () => show(index - 1));
-  const next = button('›', 'Next photo (→)', () => show(index + 1));
-  const caption = document.createElement('span');
+  const prev = button('prev', 'Previous photo (←)', () => show(index - 1));
+  const next = button('next', 'Next photo (→)', () => show(index + 1));
+  const close = button('close', 'Close (Esc)', () => finish());
+  const caption = document.createElement('div');
   caption.className = 'pv-caption';
-  const close = button('✕', 'Close (Esc)', () => finish());
-  bar.append(prev, caption, next, close);
-  dlg.append(img, bar);
+  dlg.append(img, prev, next, close, caption);
 
   let fullUrl = null;
   let token = 0;
@@ -42,8 +54,8 @@ export function openPhotoViewer(state, startPath) {
     const photo = photos[index];
     const my = ++token;
     caption.textContent = `${photo.name}  ·  ${index + 1} of ${photos.length}`;
-    prev.disabled = index === 0;
-    next.disabled = index === photos.length - 1;
+    prev.hidden = index === 0;
+    next.hidden = index === photos.length - 1;
     img.classList.add('pv-loading');
     img.src = photo.thumbUrl || '';
     try {
@@ -74,7 +86,21 @@ export function openPhotoViewer(state, startPath) {
   }
 
   dlg.addEventListener('cancel', e => { e.preventDefault(); finish(); });
-  dlg.addEventListener('click', e => { if (e.target === dlg) finish(); }); // the backdrop
+  // A click on the dark area closes, including the empty bands of the image box around the
+  // photo (object-fit: contain), which belong to the <img> element.
+  dlg.addEventListener('click', e => {
+    if (e.target === dlg || (e.target === img && !onPicture(e))) finish();
+  });
+  function onPicture(e) {
+    const r = img.getBoundingClientRect();
+    if (!img.naturalWidth) return true;
+    const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const w = img.naturalWidth * scale;
+    const h = img.naturalHeight * scale;
+    const x = e.clientX - r.left - (r.width - w) / 2;
+    const y = e.clientY - r.top - (r.height - h) / 2;
+    return x >= 0 && y >= 0 && x <= w && y <= h;
+  }
   dlg.addEventListener('keydown', e => {
     if (e.key === 'ArrowLeft') { e.preventDefault(); show(index - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); show(index + 1); }
