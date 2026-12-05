@@ -1,3 +1,11 @@
 .superpowers/
 # Personal location data: never commit a real Timeline export
 Timeline*.json
+
+# Real photos and exports for local testing
+private/
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/binaries/
+dist-arch/

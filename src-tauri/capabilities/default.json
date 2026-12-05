@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "enables the default permissions",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-destroy",
+    "core:window:allow-show",
+    "dialog:allow-open",
+    { "identifier": "fs:allow-read-dir", "allow": [{ "path": "**" }] },
+    { "identifier": "fs:allow-stat", "allow": [{ "path": "**" }] },
+    { "identifier": "fs:allow-open", "allow": [{ "path": "**" }] },
+    "fs:allow-fstat",
+    { "identifier": "fs:allow-remove", "allow": [{ "path": "**/*_exiftool_tmp" }] },
+    { "identifier": "fs:allow-read", "allow": [{ "path": "**" }] },
+    { "identifier": "fs:allow-read-file", "allow": [{ "path": "**" }] },
+    { "identifier": "fs:allow-read-text-file", "allow": [{ "path": "**" }] },
+    { "identifier": "fs:allow-exists", "allow": [{ "path": "**" }] },
+    { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/backtrack-exiftool", "sidecar": true, "args": true }] },
+    { "identifier": "shell:allow-stdin-write", "allow": [{ "name": "binaries/backtrack-exiftool", "sidecar": true, "args": true }] },
+    "store:default",
+    { "identifier": "http:default", "allow": [{ "url": "https://nominatim.openstreetmap.org/*" }] }
+  ]
+}

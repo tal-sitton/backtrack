@@ -1,0 +1,15 @@
+# Repackages the Debian build (made on Arch in CI) for pacman. @VERSION@ is filled in by CI.
+pkgname=backtrack
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Puts the places from your Google Timeline export into your camera photos"
+arch=('x86_64')
+license=('custom')
+depends=('webkit2gtk-4.1' 'gtk3' 'perl' 'xdg-desktop-portal')
+source=("backtrack.deb")
+sha256sums=('SKIP')
+options=('!strip' '!debug')
+
+package() {
+  bsdtar -xf "$srcdir"/data.tar.* -C "$pkgdir"
+}
