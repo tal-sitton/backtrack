@@ -121,3 +121,10 @@ export async function loadFallbackThumb(path) {
   const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
   return URL.createObjectURL(blob);
 }
+
+// The whole photo as an object URL for the viewer (the <img> applies EXIF orientation itself).
+// The caller revokes it.
+export async function loadFullImage(path) {
+  const bytes = await readFile(path);
+  return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+}

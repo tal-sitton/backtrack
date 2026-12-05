@@ -95,3 +95,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .load-progress { padding: 4px 12px 6px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--border); }
 .load-progress-track { height: 3px; margin-top: 3px; background: rgba(128, 128, 128, 0.25); border-radius: 2px; overflow: hidden; }
 .load-progress-track > div { height: 100%; background: var(--accent); transition: width 0.1s linear; }
+
+/* Photo viewer (double-click a photo) */
+.photo-viewer { padding: 0; border: none; background: transparent; max-width: 96vw; max-height: 96vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.photo-viewer:not([open]) { display: none; }
+.photo-viewer::backdrop { background: rgba(0, 0, 0, 0.82); }
+.photo-viewer img { display: block; max-width: 92vw; max-height: calc(92vh - 52px); min-width: 200px; min-height: 150px; object-fit: contain; border-radius: 6px; background: #111; }
+.photo-viewer img.pv-loading { filter: blur(2px); }
+.pv-bar { display: flex; align-items: center; gap: 8px; color: #eee; }
+.pv-caption { min-width: 0; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-size: 13px; }
+.pv-bar button { background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; min-width: 34px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer; }
+.pv-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
+.pv-bar button:disabled { opacity: 0.35; cursor: default; }

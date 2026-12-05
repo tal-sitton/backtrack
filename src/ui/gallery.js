@@ -4,6 +4,7 @@ import { applyClick, selectAll } from './selection.js';
 import { locationSource, statusColor } from '../core/provenance.js';
 import { loadFallbackThumb } from '../platform/photos.js';
 import { loadSettings, saveSettings } from '../platform/storage.js';
+import { openPhotoViewer } from './photo-viewer.js';
 import {
   DEFAULT_THUMB, clampThumb, thumbFromWheel, thumbFromPinch, cellHeightFor,
   anchorFromPoint, anchorScrollTop,
@@ -78,6 +79,10 @@ export function createGallery({ container, state }) {
         { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }, cur.anchor);
       state.set({ selected: r.selected, anchor: r.anchor });
       container.focus();
+    });
+    cell.addEventListener('dblclick', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || photo.loading) return;
+      openPhotoViewer(state, photo.path);
     });
   }
 
