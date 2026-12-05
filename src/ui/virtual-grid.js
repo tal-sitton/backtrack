@@ -7,6 +7,14 @@ export function visibleRange({ scrollTop, viewportHeight, rowHeight, columns, co
   return { start: Math.min(count, firstRow * columns), end: Math.min(count, lastRow * columns) };
 }
 
+// The scrollTop that brings item `index` into view: unchanged when its row is already fully
+// visible, otherwise the row is centred (clamped at the top).
+export function revealScrollTop({ index, columns, rowHeight, scrollTop, viewportHeight }) {
+  const top = Math.floor(index / columns) * rowHeight;
+  if (top >= scrollTop && top + rowHeight <= scrollTop + viewportHeight) return scrollTop;
+  return Math.max(0, top - (viewportHeight - rowHeight) / 2);
+}
+
 // renderCell(index, cellEl) is called whenever a cell is (re)built for a visible index.
 // Returns { refresh(), destroy() }; refresh() re-renders visible cells with current data.
 export function createVirtualGrid(container, { cellWidth: initialW, cellHeight: initialH, overscanRows = 2, getCount, renderCell }) {
@@ -52,6 +60,12 @@ export function createVirtualGrid(container, { cellWidth: initialW, cellHeight: 
     // Changes the cell size and re-lays out; the caller fixes scrollTop afterwards.
     setCellSize(w, h) { cellWidth = w; cellHeight = h; refresh(); },
     scrollToTop() { container.scrollTop = 0; },
+    // Scrolls (smoothly) so item `index` is visible; does nothing if it already is.
+    reveal(index) {
+      const scrollTop = container.scrollTop;
+      const top = revealScrollTop({ index, columns, rowHeight: cellHeight, scrollTop, viewportHeight: container.clientHeight });
+      if (top !== scrollTop) container.scrollTo({ top, behavior: 'smooth' });
+    },
     destroy() { container.removeEventListener('scroll', onScroll); ro.disconnect(); spacer.remove(); },
   };
 }

@@ -123,8 +123,10 @@ export function mountMap(el, state) {
 
   const baseName = p => p.split(/[\\/]/).pop();
 
+  // Selects the pin's photo and asks the gallery to scroll to it (a fresh object each
+  // click, so clicking the same pin again re-reveals it after the user scrolled away).
   function selectOnly(path) {
-    state.set({ selected: new Set([path]), anchor: path });
+    state.set({ selected: new Set([path]), anchor: path, reveal: { path } });
   }
 
   // Writes the dropped position through the shared write lock, so it is recorded for undo.

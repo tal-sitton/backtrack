@@ -206,6 +206,7 @@ export function createGallery({ container, state }) {
 
   let lastLoadId = state.get().loadId;
   let lastCount = state.get().photos.length;
+  let lastReveal = state.get().reveal;
   state.subscribe(s => {
     const pr = s.progress;
     progressWrap.hidden = !pr;
@@ -224,6 +225,12 @@ export function createGallery({ container, state }) {
       lastLoadId = s.loadId;
     }
     grid.refresh();
+    // A pin clicked on the map asks to bring its photo into view.
+    if (s.reveal !== lastReveal) {
+      lastReveal = s.reveal;
+      const i = s.reveal ? s.photos.findIndex(p => p.path === s.reveal.path) : -1;
+      if (i >= 0) grid.reveal(i);
+    }
   });
 
   document.addEventListener('keydown', e => {
